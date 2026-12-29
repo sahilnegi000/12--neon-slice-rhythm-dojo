@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON SLICE: Rhythm Dojo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+
+    :root {
+      --bg-dojo: #050711;
+      --glass-bg: rgba(12, 18, 36, 0.72);
+      --glass-border: rgba(148, 163, 184, 0.2);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dojo);
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    #dojo-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .blade-btn {
+      background: linear-gradient(135deg, #22d3ee 0%, #6366f1 52%, #ec4899 100%);
+      box-shadow: 0 0 28px rgba(34, 211, 238, 0.35), 0 10px 24px rgba(0, 0, 0, 0.55);
+      transition: transform 130ms cubic-bezier(0.2, 0.85, 0.25, 1), filter 130ms ease;
+    }
+
+    .blade-btn:hover {
+      transform: translateY(-2px) scale(1.02);
+      filter: brightness(1.08);
+    }
+
+    .blade-btn:active {
+      transform: scale(0.96);
+    }
+
+    .icon-btn {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+    }
+
+    .icon-btn:hover {
+      border-color: rgba(34, 211, 238, 0.65);
+      background: rgba(30, 41, 59, 0.9);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.93);
+    }
+
+    .mode-pill.active {
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.25), rgba(236, 72, 153, 0.25));
+      border-color: rgba(34, 211, 238, 0.85);
+      color: #ffffff;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
+    }
+
+    @keyframes feverPulse {
+      0%, 100% { box-shadow: 0 0 16px rgba(236, 72, 153, 0.5); }
+      50% { box-shadow: 0 0 32px rgba(34, 211, 238, 0.85); }
+    }
+
+    .fever-glow {
+      animation: feverPulse 0.7s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="dojo-canvas"></canvas>
+
+  <!-- Top HUD -->
+  <div class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex items-start justify-between p-3 sm:p-5">
+    <div class="glass pointer-events-auto flex items-center gap-3 sm:gap-5 rounded-2xl px-4 py-2.5">
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-widest text-cyan-300/80">Score</div>
+        <div id="hud-score" class="text-xl sm:text-2xl font-black tabular-nums leading-none text-white">0</div>
+      </div>
+      <div class="h-7 w-px bg-slate-700/80"></div>
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/80">Best</div>
+        <div id="hud-best" class="text-base sm:text-lg font-extrabold tabular-nums leading-none text-amber-200">0</div>
+      </div>
+      <div id="hud-mode-stat" class="hidden border-l border-slate-700/80 pl-3 sm:pl-4">
+        <div id="hud-stat-label" class="text-[10px] font-bold uppercase tracking-widest text-pink-300/80">Time</div>
+        <div id="hud-stat-value" class="text-base sm:text-lg font-black tabular-nums leading-none text-pink-200">60.0s</div>
+      </div>
+      <div id="hud-combo" class="hidden rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/20 px-2.5 py-1 text-xs font-black text-fuchsia-200">
+        x1
+      </div>
+    </div>
+
+    <div class="pointer-events-auto flex items-center gap-2">
+      <div id="hud-lives" class="glass hidden items-center gap-1.5 rounded-2xl px-3 py-2.5 text-sm font-black text-rose-400">
+        <span data-life="0">♥</span>
+        <span data-life="1">♥</span>
+        <span data-life="2">♥</span>
+      </div>
+
+      <button id="btn-mute" class="icon-btn flex h-11 w-11 items-center justify-center rounded-2xl text-slate-200" aria-label="Toggle Sound" title="Mute (M)">
+        <svg id="icon-vol-on" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-vol-off" class="hidden h-5 w-5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+
+      <button id="btn-pause" class="icon-btn flex h-11 w-11 items-center justify-center rounded-2xl text-slate-200" aria-label="Pause" title="Pause (Esc / Space)">
+        <svg id="icon-pause" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <line x1="9" y1="5" x2="9" y2="19"></line>
+          <line x1="15" y1="5" x2="15" y2="19"></line>
+        </svg>
+        <svg id="icon-play-hud" class="hidden h-5 w-5 text-cyan-300" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="6 4 20 12 6 20 6 4"></polygon>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Bottom Fever / Status Strip -->
+  <div id="hud-bottom" class="pointer-events-none fixed bottom-3 left-0 right-0 z-20 hidden justify-center px-3 sm:bottom-5">
+    <div id="fever-panel" class="glass flex w-full max-w-md items-center gap-3 rounded-2xl px-4 py-2.5">
+      <span id="fever-label" class="text-[11px] font-black uppercase tracking-widest text-cyan-300">Rhythm Meter</span>
+      <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-900/90 ring-1 ring-slate-700/70">
+        <div id="fever-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-amber-300 transition-[width] duration-100"></div>
+      </div>
+      <span id="mult-badge" class="rounded-lg bg-amber-400/20 px-2 py-0.5 text-xs font-black text-amber-300">1x</span>
+    </div>
+  </div>
+
+  <!-- Title Overlay -->
+  <div id="overlay-title" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/45 px-4 backdrop-blur-[2px]">
+    <div class="glass flex w-full max-w-md flex-col items-center rounded-3xl px-7 py-8 text-center">
+      <div class="mb-2 inline-flex items-center gap-2 rounded-full border border-cyan-400/35 bg-cyan-500/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">
+        Rhythm Dojo
+      </div>
+      <h1 class="bg-gradient-to-r from-cyan-300 via-white to-pink-400 bg-clip-text text-4xl sm:text-5xl font-black tracking-tight text-transparent">
+        NEON SLICE
+      </h1>
+
+      <!-- Mode Selector -->
+      <div class="mt-6 grid w-full grid-cols-3 gap-2">
+        <button data-mode="arcade" class="mode-pill active rounded-2xl border border-slate-700/70 bg-slate-900/70 px-2 py-3 text-center transition">
+          <div class="text-xs font-black text-white">ARCADE</div>
+          <div class="mt-0.5 text-[10px] font-semibold text-cyan-300">60s + Fever</div>
+        </button>
+        <button data-mode="waves" class="mode-pill rounded-2xl border border-slate-700/70 bg-slate-900/70 px-2 py-3 text-center text-slate-300 transition">
+          <div class="text-xs font-black">WAVES</div>
+          <div class="mt-0.5 text-[10px] font-semibold text-pink-300">Combo Rush</div>
+        </button>
+        <button data-mode="zen" class="mode-pill rounded-2xl border border-slate-700/70 bg-slate-900/70 px-2 py-3 text-center text-slate-300 transition">
+          <div class="text-xs font-black">ZEN</div>
+          <div class="mt-0.5 text-[10px] font-semibold text-emerald-300">No Mines</div>
+        </button>
+      </div>
+
+      <!-- Visual Target Legend -->
+      <div class="mt-5 grid w-full grid-cols-5 gap-1.5 text-[10px] font-bold text-slate-300">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
+          <div class="mx-auto mb-1 h-3.5 w-3.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></div>
+          Core
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
+          <div class="mx-auto mb-1 h-3.5 w-3.5 rotate-45 rounded-sm bg-fuchsia-400 shadow-[0_0_10px_#e879f9]"></div>
+          Split x2
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
+          <div class="mx-auto mb-1 h-3.5 w-3.5 rounded-full bg-amber-300 shadow-[0_0_10px_#fcd34d]"></div>
+          2x/3x
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
+          <div class="mx-auto mb-1 h-3.5 w-3.5 rounded-sm bg-sky-300 shadow-[0_0_10px_#7dd3fc]"></div>
+          Cryo
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
+          <div class="mx-auto mb-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-rose-500 text-[8px] font-black text-white">!</div>
+          Mine
+        </div>
+      </div>
+
+      <button id="btn-play" class="blade-btn mt-6 w-full rounded-2xl py-4 text-lg font-black tracking-wider text-slate-950">
+        PLAY
+      </button>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="overlay-pause" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/65 px-4 backdrop-blur-sm">
+    <div class="glass flex w-full max-w-xs flex-col items-center gap-3 rounded-3xl p-6 text-center">
+      <h2 class="text-2xl font-black text-white">PAUSED</h2>
+      <button id="btn-resume" class="blade-btn mt-2 w-full rounded-2xl py-3 text-base font-black text-slate-950">RESUME</button>
+      <button id="btn-restart-pause" class="icon-btn w-full rounded-2xl py-3 text-sm font-bold text-slate-200">RESTART</button>
+      <button id="btn-menu-pause" class="icon-btn w-full rounded-2xl py-3 text-sm font-bold text-slate-300">MODES</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="overlay-gameover" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/75 px-4 backdrop-blur-md">
+    <div class="glass flex w-full max-w-sm flex-col items-center rounded-3xl p-7 text-center">
+      <div id="gameover-reason" class="text-xs font-extrabold uppercase tracking-widest text-pink-400">Session Complete</div>
+      <h2 class="mt-1 text-3xl font-black text-white">GAME OVER</h2>
+
+      <div class="mt-5 grid w-full grid-cols-2 gap-3">
+        <div class="rounded-2xl border border-slate-700/70 bg-slate-900/70 p-3.5">
+          <div class="text-[10px] font-bold uppercase tracking-widest text-cyan-300/80">Score</div>
+          <div id="final-score" class="mt-1 text-2xl font-black tabular-nums text-white">0</div>
+        </div>
+        <div class="rounded-2xl border border-slate-700/70 bg-slate-900/70 p-3.5">
+          <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/80">Best</div>
+          <div id="final-best" class="mt-1 text-2xl font-black tabular-nums text-amber-300">0</div>
+        </div>
+      </div>
+
+      <div class="mt-3 flex w-full justify-between rounded-2xl border border-slate-800 bg-slate-900/60 px-4 py-2.5 text-xs font-bold text-slate-300">
+        <span>Max Combo: <strong id="final-combo" class="text-fuchsia-300">x1</strong></span>
+        <span>Sliced: <strong id="final-sliced" class="text-cyan-300">0</strong></span>
+      </div>
+
+      <button id="btn-retry" class="blade-btn mt-5 w-full rounded-2xl py-3.5 text-base font-black tracking-wider text-slate-950">
+        RETRY
+      </button>
+      <button id="btn-menu-over" class="icon-btn mt-2.5 w-full rounded-2xl py-3 text-xs font-bold text-slate-300">
+        CHANGE MODE
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="pointer-events-none fixed top-20 left-1/2 z-40 -translate-x-1/2 rounded-full border border-cyan-300/40 bg-slate-900/90 px-4 py-1.5 text-xs font-extrabold tracking-wide text-cyan-200 opacity-0 transition-opacity duration-200"></div>
+
+  <script>
+    /**
+     * =========================================================================
+     * POKI SDK SAFE WRAPPER (Offline-safe, zero external dependencies)
+     * =========================================================================
+     */
+    const PokiSafe = (() => {
+      let active = false;
+      const sdk = () => (typeof window !== 'undefined' && window.PokiSDK && typeof window.PokiSDK === 'object' ? window.PokiSDK : null);
+
+      return {
+        pokiGameStart() {
+          if (active) return;
+          active = true;
+          try { sdk()?.gameplayStart?.(); } catch (_) {}
+        },
+        pokiGameplayStop() {
+          if (!active) return;
+          active = false;
+          try { sdk()?.gameplayStop?.(); } catch (_) {}
+        },
+        pokiHappyTime(scale = 0.5) {
+          try { sdk()?.happyTime?.(scale); } catch (_) {}
+        },
+        async pokiRewardedBreak(onReward) {
+          this.pokiGameplayStop();
+          let granted = false;
+          try {
+            const s = sdk();
+            if (s && typeof s.rewardedBreak === 'function') {
+              granted = Boolean(await s.rewardedBreak());
+            } else {
+              granted = true;
+            }
+          } catch (_) {
+            granted = false;
+          }
+          if (granted && typeof onReward === 'function') onReward();
+        }
+      };
+    })();
+
+    /**
+     * =========================================================================
+     * SAFE STORAGE
+     * =========================================================================
+     */
+    const StorageSafe = {
+      get(key, fallback = null) {
+        try {
+          const v = window.localStorage.getItem(key);
+          return v !== null ? v : fallback;
+        } catch (_) { return fallback; }
+      },
+      set(key, value) {
+        try { window.localStorage.setItem(key, String(value)); } catch (_) {}
+      }
+    };
+
+    /**
+     * =========================================================================
+     * SYNTHESIZED WEB AUDIO FOLEY ENGINE
+     * =========================================================================
+     */
+    const Foley = (() => {
+      let ctx = null;
+      let muted = StorageSafe.get('neonslice_muted', '0') === '1';
+
+      function ensure() {
+        if (muted) return null;
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          ctx = new AC();
+        }
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        return ctx;
+      }
+
+      function tone({ freq, endFreq, dur = 0.14, type = 'sine', gain = 0.12, delay = 0 }) {
+        const audio = ensure();
+        if (!audio) return;
+        const t = audio.currentTime + delay;
+        const osc = audio.createOscillator();
+        const g = audio.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(24, endFreq), t + dur);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(gain, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(g);
+        g.connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+      }
+
+      function noiseWhoosh(intensity = 0.7) {
+        const audio = ensure();
+        if (!audio) return;
+        const len = Math.floor(audio.sampleRate * 0.11);
+        const buf = audio.createBuffer(1, len, audio.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        }
+        const src = audio.createBufferSource();
+        src.buffer = buf;
+        const filter = audio.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(900 + intensity * 1200, audio.currentTime);
+        filter.Q.value = 1.6;
+        const g = audio.createGain();
+        g.gain.setValueAtTime(0.06 * intensity, audio.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.11);
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(audio.destination);
+        src.start();
+      }
+
+      return {
+        isMuted: () => muted,
+        toggleMute() {
+          muted = !muted;
+          StorageSafe.set('neonslice_muted', muted ? '1' : '0');
+          if (!muted) ensure();
+          return muted;
+        },
+        whoosh(speedNorm) {
+          noiseWhoosh(Math.min(1.2, Math.max(0.25, speedNorm)));
+        },
+        slice(combo = 1) {
+          const base = 420 + Math.min(combo, 10) * 48;
+          tone({ freq: base, endFreq: base * 1.45, dur: 0.12, type: 'triangle', gain: 0.13 });
+        },
+        crack() {
+          tone({ freq: 290, endFreq: 680, dur: 0.09, type: 'square', gain: 0.07 });
+        },
+        gold() {
+          tone({ freq: 660, endFreq: 990, dur: 0.18, type: 'sine', gain: 0.13 });
+          tone({ freq: 990, endFreq: 1320, dur: 0.22, type: 'triangle', gain: 0.09, delay: 0.05 });
+        },
+        cryo() {
+          tone({ freq: 920, endFreq: 220, dur: 0.42, type: 'sine', gain: 0.13 });
+        },
+        mineWarn() {
+          tone({ freq: 780, endFreq: 520, dur: 0.12, type: 'sawtooth', gain: 0.05 });
+        },
+        boom() {
+          noiseWhoosh(1.4);
+          tone({ freq: 140, endFreq: 36, dur: 0.48, type: 'sawtooth', gain: 0.18 });
+        }
+      };
+    })();
+
+    /**
+     * =========================================================================
+     * GAME ENGINE & STATE
+     * =========================================================================
+     */
+    const canvas = document.getElementById('dojo-canvas');
+    const ctx = canvas.getContext('2d');
+
+    // UI references
+    const elScore = document.getElementById('hud-score');
+    const elBest = document.getElementById('hud-best');
+    const elModeStat = document.getElementById('hud-mode-stat');
+    const elStatLabel = document.getElementById('hud-stat-label');
+    const elStatValue = document.getElementById('hud-stat-value');
+    const elCombo = document.getElementById('hud-combo');
+    const elLives = document.getElementById('hud-lives');
+    const elBottom = document.getElementById('hud-bottom');
+    const elFeverPanel = document.getElementById('fever-panel');
+    const elFeverBar = document.getElementById('fever-bar');
+    const elMultBadge = document.getElementById('mult-badge');
+
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayPause = document.getElementById('overlay-pause');
+    const overlayGameOver = document.getElementById('overlay-gameover');
+    const toastEl = document.getElementById('toast');
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+
+    let selectedMode = 'arcade'; // 'arcade' | 'waves' | 'zen'
+    let phase = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
+
+    let score = 0;
+    let bestScores = {
+      arcade: Number(StorageSafe.get('neonslice_best_arcade', '0')) || 0,
+      waves: Number(StorageSafe.get('neonslice_best_waves', '0')) || 0,
+      zen: Number(StorageSafe.get('neonslice_best_zen', '0')) || 0
+    };
+
+    let timeLeft = 60;
+    let lives = 3;
+    let wave = 1;
+    let waveRemaining = 0;
+    let combo = 0;
+    let maxCombo = 1;
+    let comboTimer = 0;
+    let slicedCount = 0;
+    let fever = 0; // 0..100
+    let feverActive = false;
+    let cryoTimer = 0;
+    let hitstop = 0;
+    let shakeTime = 0;
+    let shakeMag = 0;
+    let flashAlpha = 0;
+    let flashColor = '#22d3ee';
+
+    let targets = [];
+    let halves = [];
+    let particles = [];
+    let popups = [];
+    let bladePoints = [];
+    let lastWhooshTime = 0;
+    let spawnTimer = 0.6;
+    let nextId = 1;
+
+    const CORE_COLORS = ['#22d3ee', '#38bdf8', '#a855f7', '#34d399'];
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('opacity-0');
+      toastEl.classList.add('opacity-100');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        toastEl.classList.remove('opacity-100');
+        toastEl.classList.add('opacity-0');
+      }, 1250);
+    }
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function updateSoundIcon() {
+      const m = Foley.isMuted();
+      document.getElementById('icon-vol-on').classList.toggle('hidden', m);
+      document.getElementById('icon-vol-off').classList.toggle('hidden', !m);
+    }
+
+    function getMultiplier() {
+      return (feverActive ? 2 : 1) * (1 + Math.floor(combo / 5));
+    }
+
+    function updateHUD() {
+      elScore.textContent = score.toLocaleString();
+      elBest.textContent = bestScores[selectedMode].toLocaleString();
+
+      if (combo > 1 && comboTimer > 0) {
+        elCombo.textContent = `x${combo}`;
+        elCombo.classList.remove('hidden');
+      } else {
+        elCombo.classList.add('hidden');
+      }
+
+      if (selectedMode === 'arcade') {
+        elModeStat.classList.remove('hidden');
+        elStatLabel.textContent = 'Time';
+        elStatValue.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+        elLives.classList.add('hidden');
+      } else if (selectedMode === 'waves') {
+        elModeStat.classList.remove('hidden');
+        elStatLabel.textContent = 'Wave';
+        elStatValue.textContent = `${wave}`;
+        elLives.classList.remove('hidden');
+        elLives.querySelectorAll('[data-life]').forEach((el, idx) => {
+          el.style.opacity = idx < lives ? '1' : '0.2';
+        });
+      } else {
+        elModeStat.classList.add('hidden');
+        elLives.classList.add('hidden');
+      }
+
+      elFeverBar.style.width = `${Math.min(100, fever)}%`;
+      elFeverPanel.classList.toggle('fever-glow', feverActive);
+      document.getElementById('fever-label').textContent = feverActive ? 'FEVER RUSH!' : cryoTimer > 0 ? 'CRYO SLOW' : 'Rhythm Meter';
+      elMultBadge.textContent = `${getMultiplier()}x`;
+    }
+
+    function resetSession() {
+      score = 0;
+      timeLeft = 60;
+      lives = 3;
+      wave = 1;
+      waveRemaining = 8;
+      combo = 0;
+      maxCombo = 1;
+      comboTimer = 0;
+      slicedCount = 0;
+      fever = 0;
+      feverActive = false;
+      cryoTimer = 0;
+      hitstop = 0;
+      shakeTime = 0;
+      flashAlpha = 0;
+      targets = [];
+      halves = [];
+      particles = [];
+      popups = [];
+      bladePoints = [];
+      spawnTimer = 0.35;
+      updateHUD();
+    }
+
+    function startSession() {
+      resetSession();
+      phase = 'playing';
+      overlayTitle.classList.add('hidden');
+      overlayPause.classList.add('hidden');
+      overlayGameOver.classList.add('hidden');
+      elBottom.classList.remove('hidden');
+      elBottom.classList.add('flex');
+      document.getElementById('icon-pause').classList.remove('hidden');
+      document.getElementById('icon-play-hud').classList.add('hidden');
+      PokiSafe.pokiGameStart();
+      showToast(selectedMode === 'arcade' ? '60s Arcade — Slice to Fever!' : selectedMode === 'waves' ? 'Wave 1 — Watch for Mines!' : 'Zen Dojo — Pure Flow');
+    }
+
+    function setPaused(paused) {
+      if (phase !== 'playing' && phase !== 'paused') return;
+      phase = paused ? 'paused' : 'playing';
+      overlayPause.classList.toggle('hidden', !paused);
+      overlayPause.classList.toggle('flex', paused);
+      document.getElementById('icon-pause').classList.toggle('hidden', paused);
+      document.getElementById('icon-play-hud').classList.toggle('hidden', !paused);
+      if (paused) PokiSafe.pokiGameplayStop();
+      else PokiSafe.pokiGameStart();
+    }
+
+    function endSession(reason = 'Session Complete') {
+      if (phase === 'gameover') return;
+      phase = 'gameover';
+      PokiSafe.pokiGameplayStop();
+      elBottom.classList.add('hidden');
+      elBottom.classList.remove('flex');
+
+      if (score > bestScores[selectedMode]) {
+        bestScores[selectedMode] = score;
+        StorageSafe.set(`neonslice_best_${selectedMode}`, score);
+        PokiSafe.pokiHappyTime(1);
+      }
+
+      document.getElementById('gameover-reason').textContent = reason;
+      document.getElementById('final-score').textContent = score.toLocaleString();
+      document.getElementById('final-best').textContent = bestScores[selectedMode].toLocaleString();
+      document.getElementById('final-combo').textContent = `x${maxCombo}`;
+      document.getElementById('final-sliced').textContent = String(slicedCount);
+
+      overlayGameOver.classList.remove('hidden');
+      overlayGameOver.classList.add('flex');
+      updateHUD();
+    }
+
+    function spawnTarget(forcedType = null) {
+      const margin = Math.min(110, width * 0.16);
+      const x = margin + Math.random() * Math.max(40, width - margin * 2);
+      const y = height + 42;
+      const centerBias = (width * 0.5 - x) * 0.36;
+      const vx = centerBias + (Math.random() - 0.5) * 140;
+      const vy = -(height * (0.68 + Math.random() * 0.2));
+
+      let type = forcedType;
+      if (!type) {
+        const r = Math.random();
+        const mineChance = selectedMode === 'zen' ? 0 : (selectedMode === 'waves' ? Math.min(0.24, 0.1 + wave * 0.015) : 0.14);
+        if (r < mineChance) type = 'mine';
+        else if (r < mineChance + 0.18) type = 'split';
+        else if (r < mineChance + 0.27) type = 'gold';
+        else if (r < mineChance + 0.34) type = 'cryo';
+        else type = 'core';
+      }
+
+      const radiusMap = { core: 30, split: 34, gold: 27, cryo: 28, mine: 29 };
+      const colorMap = {
+        core: CORE_COLORS[nextId % CORE_COLORS.length],
+        split: '#e879f9',
+        gold: '#fcd34d',
+        cryo: '#7dd3fc',
+        mine: '#f43f5e'
+      };
+
+      targets.push({
+        id: nextId++,
+        type,
+        x,
+        y,
+        vx,
+        vy,
+        r: radiusMap[type],
+        color: colorMap[type],
+        angle: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 4.5,
+        hp: type === 'split' ? 2 : 1,
+        cracked: false,
+        hitCooldown: 0,
+        warned: false
+      });
+    }
+
+    function spawnVolley() {
+      const count = selectedMode === 'waves'
+        ? Math.min(7, 2 + Math.floor(wave * 0.6))
+        : (feverActive ? 5 : 2 + Math.floor(Math.random() * 3));
+
+      for (let i = 0; i < count; i++) {
+        spawnTarget();
+      }
+      if (selectedMode === 'waves') {
+        waveRemaining -= count;
+        if (waveRemaining <= 0) {
+          wave += 1;
+          waveRemaining = 8 + wave * 3;
+          showToast(`WAVE ${wave}`);
+        }
+      }
+    }
+
+    function addBurst(x, y, color, count = 18, speed = 280) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = (0.35 + Math.random() * 0.85) * speed;
+        particles.push({
+          x, y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          r: Math.random() * 3.5 + 1.4,
+          color,
+          life: 0.35 + Math.random() * 0.3,
+          maxLife: 0.65
+        });
+      }
+    }
+
+    function addPopup(x, y, text, color) {
+      popups.push({ x, y, vy: -64, text, color, life: 0.85, maxLife: 0.85 });
+    }
+
+    function spawnHalves(t, sliceAngle) {
+      for (const dir of [-1, 1]) {
+        const perp = sliceAngle + (dir * Math.PI) / 2;
+        halves.push({
+          x: t.x + Math.cos(perp) * 8,
+          y: t.y + Math.sin(perp) * 8,
+          vx: t.vx + Math.cos(perp) * 145,
+          vy: t.vy + Math.sin(perp) * 145 - 60,
+          r: t.r * 0.85,
+          color: t.color,
+          angle: t.angle,
+          rotSpeed: dir * 6.5,
+          halfSide: dir,
+          life: 0.9,
+          maxLife: 0.9
+        });
+      }
+    }
+
+    function sliceTarget(t, sliceAngle) {
+      if (t.hitCooldown > 0) return;
+
+      if (t.type === 'mine') {
+        Foley.boom();
+        shakeTime = 0.42;
+        shakeMag = 16;
+        flashColor = '#f43f5e';
+        flashAlpha = 0.42;
+        addBurst(t.x, t.y, '#f43f5e', 42, 420);
+        targets = targets.filter(item => item.id !== t.id);
+
+        if (selectedMode === 'arcade') {
+          score = Math.max(0, score - 150);
+          combo = 0;
+          fever = 0;
+          feverActive = false;
+          addPopup(t.x, t.y, '-150 MINE!', '#fb7185');
+          updateHUD();
+        } else if (selectedMode === 'waves') {
+          lives -= 1;
+          combo = 0;
+          updateHUD();
+          if (lives <= 0) endSession('Mine Detonation');
+        }
+        return;
+      }
+
+      if (t.type === 'split' && t.hp > 1) {
+        t.hp -= 1;
+        t.cracked = true;
+        t.hitCooldown = 0.22;
+        t.vx += Math.cos(sliceAngle) * 130;
+        t.vy -= 90;
+        Foley.crack();
+        hitstop = 0.024;
+        addBurst(t.x, t.y, '#e879f9', 14, 230);
+        addPopup(t.x, t.y - 16, 'CRACKED! SLICE AGAIN', '#f0abfc');
+        return;
+      }
+
+      // Destroy target
+      targets = targets.filter(item => item.id !== t.id);
+      slicedCount += 1;
+      combo += 1;
+      if (combo > maxCombo) maxCombo = combo;
+      comboTimer = 1.45;
+
+      fever = Math.min(100, fever + (t.type === 'gold' ? 28 : 11));
+      if (fever >= 100 && !feverActive) {
+        feverActive = true;
+        showToast('FEVER RUSH — 2X POINTS!');
+        PokiSafe.pokiHappyTime(0.6);
+      }
+
+      let basePts = t.type === 'split' ? 80 : t.type === 'gold' ? 150 : 40;
+      if (t.type === 'gold') {
+        Foley.gold();
+        flashColor = '#fcd34d';
+        flashAlpha = 0.14;
+      } else if (t.type === 'cryo') {
+        Foley.cryo();
+        cryoTimer = 3.4;
+        flashColor = '#7dd3fc';
+        flashAlpha = 0.18;
+        addPopup(t.x, t.y - 26, 'CRYO SLOW!', '#7dd3fc');
+      } else {
+        Foley.slice(combo);
+      }
+
+      const gained = basePts * getMultiplier();
+      score += gained;
+      hitstop = 0.018;
+      shakeTime = 0.1;
+      shakeMag = 4.5;
+
+      spawnHalves(t, sliceAngle);
+      addBurst(t.x, t.y, t.color, t.type === 'gold' ? 30 : 18, 310);
+      addPopup(t.x, t.y, `+${gained}`, t.color);
+      updateHUD();
+    }
+
+    function segmentCircleHit(x1, y1, x2, y2, cx, cy, r) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      let t = 0;
+      if (lenSq > 0.0001) {
+        t = Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / lenSq));
+      }
+      const px = x1 + t * dx;
+      const py = y1 + t * dy;
+      const distSq = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+      return distSq <= (r + 10) * (r + 10);
+    }
+
+    function checkBladeCollisions() {
+      if (bladePoints.length < 2) return;
+      const p1 = bladePoints[bladePoints.length - 2];
+      const p2 = bladePoints[bladePoints.length - 1];
+      const speed = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (speed < 5) return;
+
+      const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+      for (const t of [...targets]) {
+        if (segmentCircleHit(p1.x, p1.y, p2.x, p2.y, t.x, t.y, t.r)) {
+          sliceTarget(t, angle);
+        }
+      }
+    }
+
+    function step(dt) {
+      const timeScale = cryoTimer > 0 ? 0.48 : 1;
+      const gDt = dt * timeScale;
+
+      if (phase === 'playing') {
+        if (selectedMode === 'arcade') {
+          timeLeft -= dt;
+          if (timeLeft <= 0) {
+            endSession("Time's Up!");
+            return;
+          }
+        }
+        if (cryoTimer > 0) cryoTimer = Math.max(0, cryoTimer - dt);
+        if (comboTimer > 0) {
+          comboTimer -= dt;
+          if (comboTimer <= 0) {
+            combo = 0;
+            updateHUD();
+          }
+        }
+        if (feverActive) {
+          fever -= dt * 13;
+          if (fever <= 0) {
+            fever = 0;
+            feverActive = false;
+          }
+        }
+
+        spawnTimer -= gDt;
+        if (spawnTimer <= 0) {
+          spawnVolley();
+          spawnTimer = selectedMode === 'arcade'
+            ? (feverActive ? 0.72 : 1.05)
+            : selectedMode === 'waves'
+              ? Math.max(0.75, 1.45 - wave * 0.05)
+              : 1.35;
+        }
+        updateHUD();
+      }
+
+      if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+      if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.4);
+
+      // Blade point decay
+      const now = performance.now();
+      bladePoints = bladePoints.filter(p => now - p.t < 130);
+
+      // Update targets
+      const gravity = 690;
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const t = targets[i];
+        t.hitCooldown = Math.max(0, t.hitCooldown - dt);
+        t.vy += gravity * gDt;
+        t.x += t.vx * gDt;
+        t.y += t.vy * gDt;
+        t.angle += t.rotSpeed * gDt;
+
+        if (t.type === 'mine' && !t.warned && t.y < height * 0.78 && t.vy < 0 && phase === 'playing') {
+          t.warned = true;
+          Foley.mineWarn();
+        }
+
+        if (t.y > height + 90 && t.vy > 0) {
+          targets.splice(i, 1);
+        }
+      }
+
+      // Update halves
+      for (let i = halves.length - 1; i >= 0; i--) {
+        const h = halves[i];
+        h.vy += gravity * 0.85 * gDt;
+        h.x += h.vx * gDt;
+        h.y += h.vy * gDt;
+        h.angle += h.rotSpeed * gDt;
+        h.life -= dt;
+        if (h.life <= 0) halves.splice(i, 1);
+      }
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * gDt;
+        p.y += p.vy * gDt;
+        p.vx *= 0.95;
+        p.vy *= 0.95;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // Update popups
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i];
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) popups.splice(i, 1);
+      }
+    }
+
+    function drawTarget(t) {
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(t.angle);
+      ctx.shadowColor = t.color;
+      ctx.shadowBlur = 20;
+
+      if (t.type === 'cryo') {
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.28)';
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(-t.r, -t.r, t.r * 2, t.r * 2, 10);
+        ctx.fill();
+        ctx.stroke();
+      } else if (t.type === 'split') {
+        ctx.fillStyle = 'rgba(232, 121, 249, 0.24)';
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, -t.r * 1.15);
+        ctx.lineTo(t.r * 1.15, 0);
+        ctx.lineTo(0, t.r * 1.15);
+        ctx.lineTo(-t.r * 1.15, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        if (t.cracked) {
+          ctx.beginPath();
+          ctx.moveTo(-t.r * 0.9, 0);
+          ctx.lineTo(t.r * 0.9, 0);
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        }
+      } else if (t.type === 'mine') {
+        ctx.fillStyle = '#2b0912';
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, t.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fda4af';
+        ctx.font = '900 22px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', 0, 1);
+      } else {
+        const grad = ctx.createRadialGradient(-t.r * 0.3, -t.r * 0.3, 4, 0, 0, t.r);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.35, t.color);
+        grad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, t.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, width, height);
+
+      // Dojo background
+      const bg = ctx.createRadialGradient(width * 0.5, height * 0.45, 30, width * 0.5, height * 0.5, Math.max(width, height) * 0.75);
+      bg.addColorStop(0, cryoTimer > 0 ? '#0c2742' : feverActive ? '#261036' : '#111830');
+      bg.addColorStop(1, '#050711');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle dojo grid
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+      ctx.lineWidth = 1;
+      const stepGrid = 56;
+      for (let x = 0; x < width; x += stepGrid) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+      }
+      for (let y = 0; y < height; y += stepGrid) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+      }
+
+      ctx.save();
+      if (shakeTime > 0) {
+        ctx.translate((Math.random() - 0.5) * shakeMag * 2, (Math.random() - 0.5) * shakeMag * 2);
+      }
+
+      // Targets
+      for (const t of targets) drawTarget(t);
+
+      // Halves
+      for (const h of halves) {
+        ctx.save();
+        ctx.translate(h.x, h.y);
+        ctx.rotate(h.angle);
+        ctx.globalAlpha = Math.max(0, h.life / h.maxLife);
+        ctx.fillStyle = h.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r, h.halfSide > 0 ? 0 : Math.PI, h.halfSide > 0 ? Math.PI : Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Particles
+      for (const p of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Blade Ribbon Trail
+      if (bladePoints.length > 1) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 1; i < bladePoints.length; i++) {
+          const p0 = bladePoints[i - 1];
+          const p1 = bladePoints[i];
+          const ratio = i / bladePoints.length;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.strokeStyle = feverActive ? '#f472b6' : '#22d3ee';
+          ctx.shadowColor = feverActive ? '#f472b6' : '#22d3ee';
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = ratio * 11;
+          ctx.globalAlpha = ratio * 0.9;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Floating Score Popups
+      for (const p of popups) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.font = '900 18px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur = 10;
+        ctx.fillText(p.text, p.x, p.y);
+        ctx.restore();
+      }
+
+      // Screen Flash
+      if (flashAlpha > 0) {
+        ctx.fillStyle = flashColor;
+        ctx.globalAlpha = flashAlpha;
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.restore();
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      if (phase === 'playing' || phase === 'title') {
+        if (hitstop > 0) hitstop = Math.max(0, hitstop - dt);
+        else step(dt);
+      }
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    // Pointer / Touch Blade Controls
+    let pointerDown = false;
+    function pushBladePoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const now = performance.now();
+      const prev = bladePoints[bladePoints.length - 1];
+      bladePoints.push({ x, y, t: now });
+
+      if (prev && phase === 'playing') {
+        const dist = Math.hypot(x - prev.x, y - prev.y);
+        if (dist > 34 && now - lastWhooshTime > 150) {
+          lastWhooshTime = now;
+          Foley.whoosh(dist / 90);
+        }
+        checkBladeCollisions();
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      pointerDown = true;
+      canvas.setPointerCapture(e.pointerId);
+      bladePoints = [];
+      pushBladePoint(e);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pointerDown) return;
+      pushBladePoint(e);
+    });
+    canvas.addEventListener('pointerup', () => { pointerDown = false; });
+    canvas.addEventListener('pointercancel', () => { pointerDown = false; });
+
+    // Mode selector pills
+    document.querySelectorAll('.mode-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedMode = btn.dataset.mode;
+        document.querySelectorAll('.mode-pill').forEach(b => b.classList.toggle('active', b === btn));
+        updateHUD();
+      });
+    });
+
+    // Buttons & hotkeys
+    document.getElementById('btn-play').addEventListener('click', startSession);
+    document.getElementById('btn-resume').addEventListener('click', () => setPaused(false));
+    document.getElementById('btn-restart-pause').addEventListener('click', startSession);
+    document.getElementById('btn-menu-pause').addEventListener('click', () => {
+      phase = 'title';
+      overlayPause.classList.add('hidden');
+      overlayTitle.classList.remove('hidden');
+      elBottom.classList.add('hidden');
+      PokiSafe.pokiGameplayStop();
+    });
+    document.getElementById('btn-retry').addEventListener('click', startSession);
+    document.getElementById('btn-menu-over').addEventListener('click', () => {
+      phase = 'title';
+      overlayGameOver.classList.add('hidden');
+      overlayTitle.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      Foley.toggleMute();
+      updateSoundIcon();
+    });
+    document.getElementById('btn-pause').addEventListener('click', () => {
+      if (phase === 'playing') setPaused(true);
+      else if (phase === 'paused') setPaused(false);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' || e.key === ' ') {
+        if (phase === 'playing' || phase === 'paused') {
+          e.preventDefault();
+          setPaused(phase === 'playing');
+        }
+      } else if (e.key === 'm' || e.key === 'M') {
+        Foley.toggleMute();
+        updateSoundIcon();
+      }
+    });
+
+    window.addEventListener('resize', resize);
+    resize();
+    updateSoundIcon();
+    updateHUD();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
